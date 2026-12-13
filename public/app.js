@@ -1,6 +1,6 @@
 import { getTodos, addTodo, updateTodo, deleteTodo } from './api.js';
 import {
-  applyView, getCategories, isFiltered, paginate, pageNumbers, DEFAULT_VIEW, DEFAULT_DIRECTION, PAGE_SIZE,
+  applyView, getCategories, isFiltered, isOverdue, paginate, pageNumbers, DEFAULT_VIEW, DEFAULT_DIRECTION, PAGE_SIZE,
 } from './view.js';
 
 const PRIORITY_LABELS = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
@@ -74,10 +74,9 @@ function formatDate(value) {
   return dateFormat.format(new Date(year, month - 1, day));
 }
 
+// Today as "YYYY-MM-DD", the same format as dueDate.
 function todayString() {
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return new Date().toISOString().slice(0, 10);
 }
 
 function categoryLabel(category) {
@@ -119,7 +118,8 @@ function handleChangeError(err, action) {
 
 // ---------- Rendering ----------
 
-function renderCard(todo) {
+// `today` ("YYYY-MM-DD") decides whether the todo is shown as overdue.
+function renderCard(todo, today) {
   const card = createEl('li', `todo-card priority-${todo.priority}`);
   card.dataset.id = todo.id;
   card.classList.toggle('is-done', todo.done);
@@ -143,11 +143,11 @@ function renderCard(todo) {
     createEl('span', 'category', categoryLabel(todo.category)),
   );
   if (todo.dueDate) {
-    const overdue = !todo.done && todo.dueDate < todayString();
-    const due = createEl('time', overdue ? 'due overdue' : 'due',
-      `עד ${formatDate(todo.dueDate)}${overdue ? ' · באיחור' : ''}`);
+    const overdue = isOverdue(todo, today);
+    const due = createEl('time', overdue ? 'due overdue' : 'due', `עד ${formatDate(todo.dueDate)}`);
     due.dateTime = todo.dueDate;
     meta.append(due);
+    if (overdue) meta.append(createEl('span', 'badge badge-overdue', 'באיחור'));
   }
   body.append(title, meta);
 
@@ -162,14 +162,15 @@ function renderCard(todo) {
   return card;
 }
 
-// The card for a todo: the cached one if the todo is unchanged, otherwise a new
-// one that takes the old card's place in the page.
-function cardFor(todo) {
+// The card for a todo: the cached one if the todo and the date are unchanged,
+// otherwise a new one that takes the old card's place in the page. (A new day
+// can make a todo overdue, so the date is part of what the card shows.)
+function cardFor(todo, today) {
   const cached = cards.get(todo.id);
-  if (cached && cached.todo === todo) return cached.el;
-  const el = renderCard(todo);
+  if (cached && cached.todo === todo && cached.today === today) return cached.el;
+  const el = renderCard(todo, today);
   if (cached?.el.isConnected) cached.el.replaceWith(el);
-  cards.set(todo.id, { todo, el });
+  cards.set(todo.id, { todo, today, el });
   return el;
 }
 
@@ -232,13 +233,14 @@ function renderPagination(pageCount, hasItems) {
 // Returns every matching todo (all pages), in order.
 function renderList(focus = null) {
   renderCategoryOptions();
-  const visible = applyView(todos, view);
+  const today = todayString();
+  const visible = applyView(todos, { ...view, today });
   const shown = paginate(visible, page, PAGE_SIZE);
   page = shown.page;
 
   rendering = true;
   try {
-    const elements = shown.items.map(cardFor);
+    const elements = shown.items.map((todo) => cardFor(todo, today));
     const wanted = new Set(elements);
     for (const child of [...list.children]) {
       if (wanted.has(child)) continue;

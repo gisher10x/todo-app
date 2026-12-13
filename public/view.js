@@ -4,7 +4,7 @@
 
 /** The choices the page starts with. */
 export const DEFAULT_VIEW = Object.freeze({
-  status: 'all', // 'all' | 'open' | 'done'
+  status: 'all', // 'all' | 'open' | 'done' | 'overdue'
   category: 'all', // 'all' or a category from the data
   search: '', // words that must all appear in the title
   sortBy: 'createdAt', // 'dueDate' | 'priority' | 'createdAt'
@@ -41,12 +41,25 @@ function compareValues(a, b, direction) {
   return direction === 'desc' ? -result : result;
 }
 
-/** Returns the todos that match the status, category and search choices. */
-export function filterTodos(todos, { status = 'all', category = 'all', search = '' } = {}) {
+/**
+ * True when the todo is not done and its due date is before `today`, a
+ * "YYYY-MM-DD" string like dueDate (those compare correctly as text). A done
+ * todo, or one without a due date, is never overdue.
+ */
+export function isOverdue(todo, today) {
+  return !todo.done && Boolean(todo.dueDate) && Boolean(today) && todo.dueDate < today;
+}
+
+/**
+ * Returns the todos that match the status, category and search choices.
+ * The 'overdue' status also needs `today` ("YYYY-MM-DD"), passed by the caller.
+ */
+export function filterTodos(todos, { status = 'all', category = 'all', search = '', today = '' } = {}) {
   const words = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return todos.filter((todo) => {
     if (status === 'open' && todo.done) return false;
     if (status === 'done' && !todo.done) return false;
+    if (status === 'overdue' && !isOverdue(todo, today)) return false;
     if (category !== 'all' && todo.category !== category) return false;
     if (words.length > 0) {
       const title = String(todo.title).toLocaleLowerCase();

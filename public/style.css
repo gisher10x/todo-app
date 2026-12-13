@@ -10,6 +10,7 @@
   --color-primary-ring: rgb(79 70 229 / 0.18);
   --color-danger: #c62828;
   --color-danger-soft: #fdecec;
+  --color-on-danger: #ffffff;
   --color-high: #b42318;
   --color-high-bg: #fde8e7;
   --color-medium: #8f5300;
@@ -533,6 +534,12 @@ input.todo-title-input {
 .due.overdue {
   font-weight: 600;
   color: var(--color-danger);
+}
+
+/* Solid, so it doesn't read as another light-red priority badge. */
+.badge-overdue {
+  color: var(--color-on-danger);
+  background: var(--color-danger);
 }
 
 .delete-btn {
