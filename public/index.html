@@ -44,12 +44,60 @@
       <button type="submit" class="btn btn-primary">הוספה</button>
     </form>
 
+    <section class="toolbar" aria-label="סינון ומיון">
+      <div class="field field-search">
+        <label for="search">חיפוש</label>
+        <input id="search" type="search" placeholder="חיפוש לפי שם המשימה" autocomplete="off">
+      </div>
+      <fieldset class="field field-status">
+        <legend>סטטוס</legend>
+        <div class="segmented">
+          <label><input type="radio" name="status" value="all" checked><span>הכול</span></label>
+          <label><input type="radio" name="status" value="open"><span>פתוחות</span></label>
+          <label><input type="radio" name="status" value="done"><span>הושלמו</span></label>
+        </div>
+      </fieldset>
+      <div class="field field-category">
+        <label for="filter-category">קטגוריה</label>
+        <select id="filter-category">
+          <option value="all">הכול</option>
+        </select>
+      </div>
+      <div class="field field-sort">
+        <label for="sort-by">מיון לפי</label>
+        <div class="sort-controls">
+          <select id="sort-by">
+            <option value="dueDate">תאריך יעד</option>
+            <option value="priority">עדיפות</option>
+            <option value="createdAt" selected>תאריך יצירה</option>
+          </select>
+          <button type="button" id="sort-direction" class="btn btn-ghost sort-direction" title="הפיכת כיוון המיון">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 4v16M3 8l4-4 4 4"/><path d="M17 20V4M13 16l4 4 4-4"/>
+            </svg>
+            <span id="sort-direction-label"></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div id="list-info" class="list-info" hidden>
+      <span id="match-count" aria-live="polite"></span>
+      <button type="button" id="clear-filters" class="link-btn" hidden>ניקוי הסינון</button>
+    </div>
+
     <p id="status" class="status" role="status">טוען משימות…</p>
 
     <div id="load-error" class="load-error" role="alert" hidden>
       <h2>לא הצלחנו לטעון את המשימות</h2>
       <p id="load-error-detail"></p>
       <button type="button" id="retry" class="btn btn-secondary">לנסות שוב</button>
+    </div>
+
+    <div id="no-match" class="no-match" hidden>
+      <p>אין משימות שמתאימות לסינון.</p>
+      <button type="button" id="no-match-clear" class="btn btn-secondary">ניקוי הסינון</button>
     </div>
 
     <ul id="todo-list" class="todo-list" aria-label="רשימת המשימות"></ul>
