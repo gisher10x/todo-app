@@ -5,7 +5,8 @@ A small todo app built with Node.js and Express: a REST API under `/api/todos` a
 ## Rules
 
 - **Express only.** Don't add any other npm packages.
-- **Data lives in memory.** `server.js` reads `data/todos.json` once at startup into an array. Every change stays in that array and the server never writes to the file, so a restart brings the mock data back.
+- **Changes are saved to `data/todos.json`.** `server.js` reads it once at startup into an array. After every successful POST, PATCH and DELETE it writes the whole array back to the file (`fs.promises.writeFile`, JSON indented with 2 spaces) and answers only after the write has finished, so a restart keeps the changes. Changes run one at a time, and the array in memory changes only once the write has succeeded: if the write fails, the answer is 500 and nothing changes.
+- **The original mock data is in `data/todos.seed.json`.** Don't change that file. `npm run reset` copies it back over `data/todos.json`. Run it while the server is stopped (or restart the server right after), because a running server keeps its own copy in memory and its next change would overwrite the reset file.
 - **Every answer is JSON with the right status code:** 200 OK, 201 created, 204 deleted (no body), 400 bad input, 404 not found, 500 server error. Errors always have the shape `{"error": "..."}`.
 - All API routes are under `/api/todos`.
 

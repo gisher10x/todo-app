@@ -7,19 +7,62 @@ const DATA_FILE = path.join(__dirname, 'data', 'todos.json');
 const EDITABLE_FIELDS = ['title', 'done', 'priority', 'category', 'dueDate'];
 const PRIORITIES = ['low', 'medium', 'high'];
 
-// Loaded once at startup. Changes live in memory only: the file is never written,
-// so restarting the server brings the mock data back.
-const todos = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+// Loaded once at startup. Every successful change is written back to the file, so a
+// restart keeps the changes. The original mock data is in data/todos.seed.json
+// (`npm run reset` copies it back).
+let todos = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
 let nextId = todos.reduce((max, todo) => Math.max(max, todo.id), 0) + 1;
+
+// ---------- Saving ----------
+
+/** A change that was not made because data/todos.json could not be written. */
+class SaveError extends Error {
+  constructor(cause) {
+    super('Could not save the change. Nothing was changed.', { cause });
+  }
+}
+
+// Writes the whole list to the data file as JSON indented with 2 spaces.
+function saveTodos(list) {
+  return fs.promises.writeFile(DATA_FILE, `${JSON.stringify(list, null, 2)}\n`, 'utf8');
+}
+
+// Changes run one at a time, in the order they arrive, so writes to the file never
+// overlap and no change starts from a list that another change is replacing.
+let changeQueue = Promise.resolve();
+
+/**
+ * Makes one change. `change(list)` gets the current list and must not modify it:
+ * it returns `{ list: newList, ...result }`, or `{ list: null, ...result }` when
+ * there is nothing to change. The new list is written to the file first and
+ * replaces the list in memory only once the write has finished, so a failed write
+ * changes nothing. Resolves to `result`; rejects with a SaveError if the write fails.
+ */
+function applyChange(change) {
+  const run = changeQueue.then(async () => {
+    const { list, ...result } = change(todos);
+    if (list) {
+      try {
+        await saveTodos(list);
+      } catch (err) {
+        throw new SaveError(err);
+      }
+      todos = list;
+    }
+    return result;
+  });
+  changeQueue = run.catch(() => {});
+  return run;
+}
 
 const app = express();
 // The front end: plain HTML, CSS and JavaScript files from public/.
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
-function findIndex(id) {
+function findIndex(id, list = todos) {
   const n = Number(id);
-  return Number.isInteger(n) ? todos.findIndex((todo) => todo.id === n) : -1;
+  return Number.isInteger(n) ? list.findIndex((todo) => todo.id === n) : -1;
 }
 
 function notFound(res, id) {
@@ -67,7 +110,7 @@ app.get('/api/todos/:id', (req, res) => {
   res.json(todos[index]);
 });
 
-app.post('/api/todos', (req, res) => {
+app.post('/api/todos', async (req, res) => {
   // In Express 5, req.body is undefined when no body was sent.
   const body = req.body ?? {};
   if (!isPlainObject(body)) return badRequest(res, 'Request body must be a JSON object');
@@ -77,41 +120,52 @@ app.post('/api/todos', (req, res) => {
   const error = validate(body, ['priority', 'category', 'dueDate']);
   if (error) return badRequest(res, error);
 
-  const todo = {
-    id: nextId++,
-    title: body.title.trim(),
-    done: false,
-    priority: body.priority ?? 'medium',
-    category: body.category ?? 'personal',
-    dueDate: body.dueDate ?? null,
-    createdAt: new Date().toISOString(),
-  };
-  todos.push(todo);
+  const { todo } = await applyChange((list) => {
+    const created = {
+      id: nextId++,
+      title: body.title.trim(),
+      done: false,
+      priority: body.priority ?? 'medium',
+      category: body.category ?? 'personal',
+      dueDate: body.dueDate ?? null,
+      createdAt: new Date().toISOString(),
+    };
+    return { list: [...list, created], todo: created };
+  });
   res.status(201).json(todo);
 });
 
-app.patch('/api/todos/:id', (req, res) => {
-  const index = findIndex(req.params.id);
-  if (index === -1) return notFound(res, req.params.id);
+app.patch('/api/todos/:id', async (req, res) => {
+  if (findIndex(req.params.id) === -1) return notFound(res, req.params.id);
 
   const body = req.body ?? {};
   if (!isPlainObject(body)) return badRequest(res, 'Request body must be a JSON object');
   const error = validate(body, EDITABLE_FIELDS);
   if (error) return badRequest(res, error);
 
-  const todo = todos[index];
-  for (const field of EDITABLE_FIELDS) {
-    if (Object.hasOwn(body, field)) {
-      todo[field] = field === 'title' ? body.title.trim() : body[field];
+  const { todo } = await applyChange((list) => {
+    // Looked up again: a change queued before this one may have deleted it.
+    const index = findIndex(req.params.id, list);
+    if (index === -1) return { list: null, todo: null };
+    const updated = { ...list[index] };
+    for (const field of EDITABLE_FIELDS) {
+      if (Object.hasOwn(body, field)) {
+        updated[field] = field === 'title' ? body.title.trim() : body[field];
+      }
     }
-  }
+    return { list: list.with(index, updated), todo: updated };
+  });
+  if (!todo) return notFound(res, req.params.id);
   res.json(todo);
 });
 
-app.delete('/api/todos/:id', (req, res) => {
-  const index = findIndex(req.params.id);
-  if (index === -1) return notFound(res, req.params.id);
-  todos.splice(index, 1);
+app.delete('/api/todos/:id', async (req, res) => {
+  const { removed } = await applyChange((list) => {
+    const index = findIndex(req.params.id, list);
+    if (index === -1) return { list: null, removed: false };
+    return { list: list.toSpliced(index, 1), removed: true };
+  });
+  if (!removed) return notFound(res, req.params.id);
   res.status(204).end();
 });
 
@@ -120,10 +174,15 @@ app.use((req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 
-// Errors, including malformed JSON bodies from express.json().
+// Errors, including malformed JSON bodies from express.json() and failed saves
+// (Express 5 passes errors thrown in async route handlers here).
 app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Invalid JSON body' });
+  }
+  if (err instanceof SaveError) {
+    console.error(`Could not write ${DATA_FILE}:`, err.cause);
+    return res.status(500).json({ error: err.message });
   }
   const status = err.status >= 400 && err.status < 500 ? err.status : 500;
   if (status === 500) console.error(err);

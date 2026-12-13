@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
+    "reset": "node -e \"require('fs').copyFileSync('data/todos.seed.json', 'data/todos.json'); console.log('data/todos.json now holds the mock data from data/todos.seed.json. Restart the server to load it.')\"",
     "test":"echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
