@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const { wantsPage, parsePageQuery, queryTodos } = require('./todo-query');
 
 const PORT = 3000;
 const DATA_FILE = path.join(__dirname, 'data', 'todos.json');
@@ -100,8 +101,16 @@ function validate(body, fields) {
   return null;
 }
 
+// With no paging parameters: the plain array of all todos. With any of status,
+// category, q, sort, order, page or pageSize: one page of the matching todos,
+// { total, all, done, page, pages, categories, items } (see todo-query.js).
 app.get('/api/todos', (req, res) => {
-  res.json(todos);
+  if (!wantsPage(req.query)) return res.json(todos);
+  const { options, error } = parsePageQuery(req.query);
+  if (error) return badRequest(res, error);
+  // Today as "YYYY-MM-DD" (UTC), the same way the page works it out for the overdue badge.
+  const today = new Date().toISOString().slice(0, 10);
+  res.json(queryTodos(todos, options, today));
 });
 
 app.get('/api/todos/:id', (req, res) => {

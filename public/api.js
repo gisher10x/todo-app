@@ -33,9 +33,22 @@ async function request(path = '', { method = 'GET', body } = {}) {
   return response.status === 204 ? null : response.json();
 }
 
-/** All todos. */
+/** All todos, as a plain array. */
 export async function getTodos() {
   return request();
+}
+
+/**
+ * One page of the todos that match the choices in `query`: status, category,
+ * q, sort, order, page and pageSize (empty values are left out). The server
+ * filters, sorts and pages, and answers { total, all, done, page, pages, categories, items }.
+ */
+export async function getTodoPage(query) {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== '') params.set(name, String(value));
+  }
+  return request(`?${params}`);
 }
 
 /** Creates a todo. Returns the new todo as the server saved it. */
