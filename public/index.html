@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>המשימות שלי</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <h1>המשימות שלי</h1>
+      <p id="summary" class="summary" aria-live="polite"></p>
+    </header>
+
+    <form id="add-form" class="add-form" autocomplete="off">
+      <div class="field field-title">
+        <label for="new-title">משימה חדשה</label>
+        <input id="new-title" name="title" type="text" required maxlength="200" placeholder="מה צריך לעשות?">
+      </div>
+      <div class="field">
+        <label for="new-priority">עדיפות</label>
+        <select id="new-priority" name="priority">
+          <option value="high">גבוהה</option>
+          <option value="medium" selected>בינונית</option>
+          <option value="low">נמוכה</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="new-category">קטגוריה</label>
+        <select id="new-category" name="category">
+          <option value="personal" selected>אישי</option>
+          <option value="work">עבודה</option>
+          <option value="home">בית</option>
+          <option value="study">לימודים</option>
+        </select>
+      </div>
+      <div class="field field-due">
+        <label for="new-due">תאריך יעד</label>
+        <input id="new-due" name="dueDate" type="date">
+      </div>
+      <button type="submit" class="btn btn-primary">הוספה</button>
+    </form>
+
+    <p id="status" class="status" role="status">טוען משימות…</p>
+
+    <div id="load-error" class="load-error" role="alert" hidden>
+      <h2>לא הצלחנו לטעון את המשימות</h2>
+      <p id="load-error-detail"></p>
+      <button type="button" id="retry" class="btn btn-secondary">לנסות שוב</button>
+    </div>
+
+    <ul id="todo-list" class="todo-list" aria-label="רשימת המשימות"></ul>
+  </main>
+
+  <div id="toast" class="toast" role="alert" hidden>
+    <span id="toast-text" class="toast-text"></span>
+    <button type="button" id="toast-close" class="toast-close" aria-label="סגירת ההודעה">×</button>
+  </div>
+</body>
+</html>

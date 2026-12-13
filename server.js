@@ -13,6 +13,8 @@ const todos = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
 let nextId = todos.reduce((max, todo) => Math.max(max, todo.id), 0) + 1;
 
 const app = express();
+// The front end: plain HTML, CSS and JavaScript files from public/.
+app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
 function findIndex(id) {
