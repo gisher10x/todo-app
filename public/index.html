@@ -101,6 +101,13 @@
     </div>
 
     <ul id="todo-list" class="todo-list" aria-label="רשימת המשימות"></ul>
+
+    <nav id="pagination" class="pagination" aria-label="עמודי הרשימה" hidden>
+      <button type="button" id="page-prev" class="btn btn-ghost page-step">הקודם</button>
+      <ol id="page-numbers" class="page-numbers"></ol>
+      <button type="button" id="page-next" class="btn btn-ghost page-step">הבא</button>
+      <p id="page-status" class="page-status" aria-live="polite"></p>
+    </nav>
   </main>
 
   <div id="toast" class="toast" role="alert" hidden>

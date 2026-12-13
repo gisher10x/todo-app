@@ -172,7 +172,7 @@ select:focus {
   border: 1px solid var(--color-border);
 }
 
-.btn-ghost:hover {
+.btn-ghost:hover:not(:disabled) {
   color: var(--color-primary);
   border-color: var(--color-primary);
 }
@@ -555,6 +555,81 @@ input.todo-title-input {
   background: var(--color-danger-soft);
 }
 
+/* ---------- Pager ---------- */
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 8px;
+  margin-top: 20px;
+}
+
+.page-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page-number {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.page-number:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.page-number[aria-current="page"] {
+  color: #fff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  cursor: default;
+}
+
+.page-gap {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 40px;
+  color: var(--color-text-muted);
+}
+
+.page-step {
+  min-height: 40px;
+  padding-inline: 18px;
+}
+
+.page-step:disabled {
+  color: var(--color-text-muted);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.page-status {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
 /* Done todos: struck through and dimmed. */
 .todo-card.is-done {
   opacity: 0.55;
@@ -598,6 +673,16 @@ input.todo-title-input {
 
   .field-status {
     flex-basis: 100%;
+  }
+
+  /* Page numbers on their own row, then "הקודם" and "הבא" side by side. */
+  .page-numbers {
+    flex-basis: 100%;
+    order: -1;
+  }
+
+  .page-step {
+    flex: 1;
   }
 }
 

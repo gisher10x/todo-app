@@ -1,4 +1,4 @@
-// What the list shows: filtering and sorting, done in the browser.
+// What the list shows: filtering, sorting and paging, done in the browser.
 // These are pure functions. They never change the array or the todos they get:
 // each one returns a new array. They don't touch the page or the server.
 
@@ -77,6 +77,36 @@ export function applyView(todos, view) {
 /** Every category found in the todos, each once, in order of first appearance. */
 export function getCategories(todos) {
   return [...new Set(todos.map((todo) => todo.category).filter(Boolean))];
+}
+
+/** How many todos one page shows. */
+export const PAGE_SIZE = 10;
+
+/**
+ * One page of a list. Pages count from 1. A page number past either end is
+ * moved to the nearest real page, so the result always describes a page that
+ * exists. Returns { items, page, pageCount }: the items on that page, the page
+ * they belong to, and the number of pages (at least 1, even for an empty list).
+ */
+export function paginate(list, page, pageSize = PAGE_SIZE) {
+  const size = Math.max(1, Math.floor(pageSize) || 1);
+  const pageCount = Math.max(1, Math.ceil(list.length / size));
+  const current = Math.min(Math.max(1, Math.floor(page) || 1), pageCount);
+  const start = (current - 1) * size;
+  return { items: list.slice(start, start + size), page: current, pageCount };
+}
+
+/**
+ * The page numbers to show in the pager: all of them when there are up to 7,
+ * otherwise the first, the last and the ones around the current page, with
+ * '…' for each gap, e.g. [1, '…', 5, 6, 7, '…', 12]. Never more than 7 entries.
+ */
+export function pageNumbers(current, pageCount) {
+  const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  if (pageCount <= 7) return range(1, pageCount);
+  if (current <= 4) return [...range(1, 5), '…', pageCount];
+  if (current >= pageCount - 3) return [1, '…', ...range(pageCount - 4, pageCount)];
+  return [1, '…', current - 1, current, current + 1, '…', pageCount];
 }
 
 /** True when any filter (not the sort) is narrowing the list. */

@@ -1,5 +1,7 @@
 import { getTodos, addTodo, updateTodo, deleteTodo } from './api.js';
-import { applyView, getCategories, isFiltered, DEFAULT_VIEW, DEFAULT_DIRECTION } from './view.js';
+import {
+  applyView, getCategories, isFiltered, paginate, pageNumbers, DEFAULT_VIEW, DEFAULT_DIRECTION, PAGE_SIZE,
+} from './view.js';
 
 const PRIORITY_LABELS = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
 const CATEGORY_LABELS = { work: 'עבודה', home: 'בית', study: 'לימודים', personal: 'אישי' };
@@ -35,6 +37,11 @@ const matchCount = document.getElementById('match-count');
 const clearFiltersButton = document.getElementById('clear-filters');
 const noMatch = document.getElementById('no-match');
 const noMatchClearButton = document.getElementById('no-match-clear');
+const pagination = document.getElementById('pagination');
+const prevButton = document.getElementById('page-prev');
+const nextButton = document.getElementById('page-next');
+const pageNumberList = document.getElementById('page-numbers');
+const pageStatus = document.getElementById('page-status');
 
 // The todos as the server last sent them. The page never changes this on its
 // own: every change goes to the server first and the answer is stored here.
@@ -42,6 +49,10 @@ let todos = [];
 let loaded = false;
 // The current filter and sort choices. Changing them never contacts the server.
 let view = { ...DEFAULT_VIEW };
+// The page shown, counted from 1. Every render moves it back onto a real page,
+// so when the current page empties the list shows the page before it.
+let page = 1;
+let pagerKey = '';
 // One card element per todo id, reused while that todo object is unchanged.
 const cards = new Map();
 let rendering = false;
@@ -80,13 +91,19 @@ function createEl(tag, className, text) {
   return node;
 }
 
+let toastTimer = null;
+
+// Errors stay until closed. Neutral notes ('info') close by themselves after 5 seconds.
 function showToast(message, kind = 'error') {
+  clearTimeout(toastTimer);
   toastText.textContent = message;
   toast.classList.toggle('toast-info', kind === 'info');
   toast.hidden = false;
+  if (kind === 'info') toastTimer = setTimeout(hideToast, 5000);
 }
 
 function hideToast() {
+  clearTimeout(toastTimer);
   toast.hidden = true;
 }
 
@@ -182,17 +199,46 @@ function updateSummary() {
   summary.textContent = total === 1 ? `משימה אחת · ${done} הושלמו` : `${total} משימות · ${done} הושלמו`;
 }
 
-// Shows the todos that match the current choices, in the chosen order.
-// Cards that didn't change stay in the page, so focus and clicks in progress
-// are not lost. `focus` optionally names a control to focus afterwards:
+function renderPagination(pageCount, hasItems) {
+  pagination.hidden = !hasItems;
+  prevButton.disabled = page <= 1;
+  nextButton.disabled = page >= pageCount;
+  pageStatus.textContent = `עמוד ${page} מתוך ${pageCount}`;
+  const key = `${page}/${pageCount}`;
+  if (key === pagerKey) return;
+  pagerKey = key;
+  pageNumberList.replaceChildren(...pageNumbers(page, pageCount).map((n) => {
+    const item = document.createElement('li');
+    if (n === '…') {
+      item.className = 'page-gap';
+      item.textContent = '…';
+      item.setAttribute('aria-hidden', 'true');
+      return item;
+    }
+    const button = createEl('button', 'page-number', String(n));
+    button.type = 'button';
+    button.dataset.page = n;
+    button.setAttribute('aria-label', `עמוד ${n}`);
+    if (n === page) button.setAttribute('aria-current', 'page');
+    item.append(button);
+    return item;
+  }));
+}
+
+// Shows one page of the todos that match the current choices, in the chosen
+// order. Cards that didn't change stay in the page, so focus and clicks in
+// progress are not lost. `focus` optionally names a control to focus afterwards:
 // { id, selector, fallbackId } (fallbackId is used if that todo is now hidden).
+// Returns every matching todo (all pages), in order.
 function renderList(focus = null) {
   renderCategoryOptions();
   const visible = applyView(todos, view);
+  const shown = paginate(visible, page, PAGE_SIZE);
+  page = shown.page;
 
   rendering = true;
   try {
-    const elements = visible.map(cardFor);
+    const elements = shown.items.map(cardFor);
     const wanted = new Set(elements);
     for (const child of [...list.children]) {
       if (wanted.has(child)) continue;
@@ -223,8 +269,9 @@ function renderList(focus = null) {
   statusEl.hidden = todos.length > 0;
   noMatch.hidden = todos.length === 0 || visible.length > 0;
   listInfo.hidden = todos.length === 0;
-  matchCount.textContent = `מוצגות ${visible.length} מתוך ${todos.length}`;
+  matchCount.textContent = `נמצאו ${visible.length} מתוך ${todos.length}`;
   clearFiltersButton.hidden = !isFiltered(view);
+  renderPagination(shown.pageCount, visible.length > 0);
   updateSummary();
   return visible;
 }
@@ -247,14 +294,17 @@ function updateDirectionButton() {
   directionButton.setAttribute('aria-label', `כיוון המיון: ${label}. לחיצה הופכת את הכיוון`);
 }
 
+// Any change to a filter, the search or the sort starts again from page 1.
 function setView(changes) {
   view = { ...view, ...changes };
+  page = 1;
   updateDirectionButton();
   if (loaded) renderList();
 }
 
 function clearFilters() {
   view = { ...view, status: 'all', category: 'all', search: '' };
+  page = 1;
   searchInput.value = '';
   for (const radio of statusRadios) radio.checked = radio.value === 'all';
   categorySelect.value = 'all';
@@ -283,6 +333,29 @@ noMatchClearButton.addEventListener('click', () => {
   searchInput.focus();
 });
 
+// ---------- Pager ----------
+
+function goToPage(target) {
+  const pagerHadFocus = pagination.contains(document.activeElement);
+  page = target;
+  renderList();
+  // The pager sits under the list: bring the top of the new page into view.
+  if (listInfo.getBoundingClientRect().top < 0) listInfo.scrollIntoView({ block: 'start' });
+  // Keep keyboard focus in the pager. If the control used is gone or now
+  // disabled (for example "הבא" on the last page), focus the current page number.
+  const active = document.activeElement;
+  if (pagerHadFocus && (!pagination.contains(active) || active.disabled)) {
+    pageNumberList.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+  }
+}
+
+prevButton.addEventListener('click', () => goToPage(page - 1));
+nextButton.addEventListener('click', () => goToPage(page + 1));
+pageNumberList.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-page]');
+  if (button) goToPage(Number(button.dataset.page));
+});
+
 // ---------- Actions ----------
 
 async function loadTodos() {
@@ -294,6 +367,7 @@ async function loadTodos() {
   loadError.hidden = true;
   noMatch.hidden = true;
   listInfo.hidden = true;
+  pagination.hidden = true;
   summary.textContent = '';
   statusEl.textContent = 'טוען משימות…';
   statusEl.hidden = false;
@@ -395,7 +469,11 @@ async function removeTodo(todo, button) {
     const card = button.closest('.todo-card');
     const neighbor = card.nextElementSibling ?? card.previousElementSibling;
     todos = todos.filter((t) => t.id !== todo.id);
+    // Stays on this page; if it was the page's last todo, renderList shows the page before.
     renderList(neighbor ? { id: neighbor.dataset.id, selector: '.todo-title' } : null);
+    if (!document.activeElement || document.activeElement === document.body) {
+      list.lastElementChild?.querySelector('.todo-title')?.focus();
+    }
   } catch (err) {
     button.disabled = false;
     handleChangeError(err, 'לא הצלחנו למחוק את המשימה');
@@ -422,9 +500,14 @@ form.addEventListener('submit', async (event) => {
     hideToast();
     if (loaded) {
       todos = [...todos, created];
+      // Stays on the current page. Say where the new todo went if it isn't here.
       const visible = renderList();
-      if (!visible.some((todo) => todo.id === created.id)) {
+      const index = visible.findIndex((todo) => todo.id === created.id);
+      const itsPage = Math.floor(index / PAGE_SIZE) + 1;
+      if (index === -1) {
         showToast('המשימה נוספה, אבל הסינון הנוכחי מסתיר אותה.', 'info');
+      } else if (itsPage !== page) {
+        showToast(`המשימה נוספה. היא מופיעה בעמוד ${itsPage}.`, 'info');
       }
     } else {
       await loadTodos();
